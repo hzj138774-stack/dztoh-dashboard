@@ -1,3 +1,13 @@
+---
+title: Dztoh Dashboard
+emoji: ⚽
+colorFrom: green
+colorTo: red
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # 斗庄三步闭环看板 MVP
 
 > dztoh-dashboard · Streamlit + Plotly · 数据源 `records_cleaned.jsonl` (151 条)
