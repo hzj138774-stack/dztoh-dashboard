@@ -802,8 +802,8 @@ def _render_match_card(row: pd.Series) -> None:
 
     # 命中状态
     badge_map = {
-        "命中": ("✅ 命中", DOUZHANG_PALETTE["success"]),
-        "未中": ("❌ 未中", DOUZHANG_PALETTE["danger"]),
+        "命中": ("✅ 命中", DOUZHANG_PALETTE["green"]),
+        "未中": ("❌ 未中", DOUZHANG_PALETTE["pink"]),
         "走": ("🟰 走盘", DOUZHANG_PALETTE["text_secondary"]),
     }
     # 信心颜色
