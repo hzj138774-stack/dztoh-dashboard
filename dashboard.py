@@ -806,10 +806,8 @@ def _render_match_card(row: pd.Series) -> None:
         "未中": ("❌ 未中", DOUZHANG_PALETTE["danger"]),
         "走": ("🟰 走盘", DOUZHANG_PALETTE["text_secondary"]),
     }
-    badge_text, badge_color = badge_map.get(result, ("❓ 待定", DOUZHANG_PALETTE["text_secondary"]))
-
     # 信心颜色
-    conf_color = {"HIGH": "#06D6A0", "MEDIUM": "#F4A261", "LOW": "#94A3B8"}.get(confidence, "#94A3B8")
+    conf_color = {"HIGH": DOUZHANG_PALETTE["green"], "MEDIUM": DOUZHANG_PALETTE["gold"], "LOW": "#94A3B8"}.get(confidence, "#94A3B8")
 
     # 关键洞察
     insight = str(row.get("key_insight", "") or "")[:60]
@@ -819,7 +817,7 @@ def _render_match_card(row: pd.Series) -> None:
 
     # 渲染卡片
     card = f'''
-<div style="background:{DOUZHANG_PALETTE["bg_secondary"]};border-radius:12px;padding:14px;
+<div style="background:{DOUZHANG_PALETTE["gray_mid"]};border-radius:12px;padding:14px;
             margin:8px 0;border:1px solid {DOUZHANG_PALETTE["gray_light"]};">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
     <span style="background:{DOUZHANG_PALETTE["red"]};color:white;padding:2px 8px;
@@ -842,11 +840,11 @@ def _render_match_card(row: pd.Series) -> None:
     </div>
   </div>
   <div style="display:flex;gap:6px;margin:8px 0;">
-    <div style="flex:1;background:{DOUZHANG_PALETTE["bg_primary"]};padding:5px;border-radius:4px;text-align:center;">
+    <div style="flex:1;background:{DOUZHANG_PALETTE["gray_dark"]};padding:5px;border-radius:4px;text-align:center;">
       <div style="color:{DOUZHANG_PALETTE["text_secondary"]};font-size:0.7rem;">亚盘</div>
       <div style="font-size:0.9rem;font-weight:600;">{hcap}</div>
     </div>
-    <div style="flex:2;background:{DOUZHANG_PALETTE["bg_primary"]};padding:5px;border-radius:4px;text-align:center;">
+    <div style="flex:2;background:{DOUZHANG_PALETTE["gray_dark"]};padding:5px;border-radius:4px;text-align:center;">
       <div style="color:{DOUZHANG_PALETTE["text_secondary"]};font-size:0.7rem;">欧赔</div>
       <div style="font-size:0.9rem;font-weight:600;">{odds_h} | {odds_d} | {odds_a}</div>
     </div>
