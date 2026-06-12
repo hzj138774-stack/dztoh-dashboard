@@ -1,27 +1,26 @@
 ---
 title: Dztoh Dashboard
 emoji: ⚽
-colorFrom: green
-colorTo: red
+colorFrom: red
+colorTo: gold
 sdk: docker
 app_port: 7860
 pinned: false
 ---
 
-# 斗庄三步闭环看板 MVP
+# 斗庄投资决策中心
 
-> dztoh-dashboard · Streamlit + Plotly · 数据源 `records_cleaned.jsonl` (151 条)
+> dztoh-dashboard · Streamlit + Plotly · 5 tab 生产级看板
 
-## 模块清单 (MVP)
+## 架构 (5 tab + 首页)
 
-| 编号 | 模块 | 说明 |
-|------|------|------|
-| 1.1 | 双方基本面全貌 | 5 维度卡片: 排名 / 总战绩 / 主客战绩 / 近况 / H2H |
-| 1.2 | 实力宝差距 | 主客实力对比 + 理论应让球 + 实际让球 → 庄家态度 |
-| 1.3 | 方法调用链 | v7_signal_agreement + key_insight + v7_fair vs 实际让球偏差 |
-| 2.1 | 比赛结果 | 实际比分 + 净胜球 + 让球盘判定 + 推荐 vs 实际 |
-| 3.1-3.3 | 复盘 | 推荐 vs 实际对照 + 方法级命中归因 + 根本原因分类 |
-| T1 | 错题本 + 方法矩阵 | 未中案例按根因分类 + 各方法命中率 |
+| Tab | 模块 | 核心组件 |
+|-----|------|----------|
+| 🏠 **Home** | 首页 | 4 KPI 大卡 + 最近 10 场时间线 + 3 洞察卡片 + 月度趋势双轴图 |
+| 📊 **Analysis** | 分析 | 5 维度基本面 + v7 实力宝散点 + 庄家态度 + 信号一致性 + 单场深度视图 |
+| 📋 **Records** | 记录 | 5 维筛选 + 151 场 dataframe + CSV 下载 |
+| 🔍 **Review** | 复盘 | 错题本 5 类根因 + 方向×信心热力图 + 月度胜率趋势 |
+| 📚 **Methodology** | 方法 | 8 个核心方法 + 5 条数据铁律 + 数据源 + 关于 |
 
 ## 数据完整性 (基于 151 条样本)
 
@@ -29,6 +28,14 @@ pinned: false
 - `water_trend` 87% 为 `unknown` → **灰显 + 顶部状态条说明**
 - `away_recent_5` 22.5% 缺失 → **灰显 + "ESPN 抓取限制" 标签**
 - `key_insight` 32.5% 缺失 → **灰显 + "v7 未生成洞察" 标签**
+- `menkan_signal` 14.6% 缺失 → **灰显**
+
+## 视觉规范
+
+- 深色主题 + 斗庄红金 (#E63946 红 / #F4A261 金)
+- 自定义 CSS 注入 (metric 卡片阴影 / 隐藏 footer / sticky header)
+- Plotly dark theme + 自定义色板
+- Inter 字体
 
 ## 本地运行
 
@@ -42,8 +49,9 @@ streamlit run dashboard.py
 ## 部署
 
 - Hugging Face Space: <https://huggingface.co/spaces/ggmyfriend/dztoh-dashboard>
-- 计划域名: dztoh.com (待 Cloudflare 绑定)
+- 域名: <https://dztoh.com> (Cloudflare Worker `dztoh-router` 代理)
+- GitHub: <https://github.com/hzj138774-stack/dztoh-dashboard>
 
 ## 数据铁律
 
-> 严格遵循 `MEMORY.md` 顶部数据完整性铁律: 不删字段、不改源数据、缺值灰显。
+> 严格遵循数据完整性铁律: 字段缺失灰显 + 标注, 不静默; 错误用 `st.error/st.warning` 显式提示; `@st.cache_data` 装饰所有数据函数; 不删字段、不改源数据。
