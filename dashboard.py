@@ -709,40 +709,166 @@ def render_empty_state(message: str = "暂无数据") -> None:
 # ============================================================================
 
 def render_home(df: pd.DataFrame) -> None:
-    """首页 — KPI + 时间线 + 洞察 + 月度趋势."""
+    """比赛中心（首页）— 比赛卡片列表，点击进入单场详情.
+
+    参考竞彩/捷报/球探的"列表+详情"模式：
+    - 列表页显示 80% 信息（联赛/时间/排名/亚盘/欧赔/斗庄推荐/近况/H2H/结果）
+    - 点击卡片 → 进详情页（_render_single_match_view, 完整基本面+方法链+推理）
+    """
     st.markdown(
-        f'<h1 style="color: {DOUZHANG_PALETTE["red"]};">⚽ 斗庄投资决策中心</h1>',
+        f'<h1 style="color: {DOUZHANG_PALETTE["red"]};">⚽ 斗庄比赛中心</h1>',
         unsafe_allow_html=True,
     )
     st.markdown(
         f'<p style="color: {DOUZHANG_PALETTE["text_secondary"]}; margin-top: -10px;">'
-        f'数据驱动的亚盘投资分析 · 历史复盘 · 方法验证</p>',
+        f'每场比赛一张卡 · 点击查看完整基本面 · 斗庄推荐一目了然</p>',
         unsafe_allow_html=True,
     )
 
-    # 顶部 KPI（用 render_top_header 已在外面渲染）
+    # 初始化详情页状态
+    if "selected_match_id" not in st.session_state:
+        st.session_state.selected_match_id = None
 
-    # 最近 10 场时间线
-    st.markdown("### 📅 最近 10 场时间线")
-    recent_10 = df.sort_values("date", ascending=False).head(10).sort_values("date")
-    if len(recent_10) > 0:
-        fig = _build_timeline(recent_10)
-        st.plotly_chart(fig, use_container_width=True)
-    else:
-        render_empty_state("暂无近期比赛")
+    # 详情页模式：显示单场分析
+    if st.session_state.selected_match_id:
+        if st.button("← 返回比赛列表", key="back_to_list"):
+            st.session_state.selected_match_id = None
+            st.rerun()
+        st.markdown("---")
+        _render_single_match_view(df, st.session_state.selected_match_id)
+        return
 
-    st.markdown("---")
+    # 列表模式：顶部筛选
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        leagues = ["全部"] + sorted(df["league"].dropna().unique().tolist())
+        league = st.selectbox("🏆 联赛", leagues, key="filter_league")
+    with c2:
+        confs = ["全部"] + sorted([c for c in df["confidence"].dropna().unique() if c])
+        conf = st.selectbox("💡 信心", confs, key="filter_conf")
+    with c3:
+        stt = ["全部", "命中 ✅", "未中 ❌", "走 🟰"]
+        status = st.selectbox("📊 结果", stt, key="filter_status")
+    with c4:
+        sort_opt = ["最新优先", "最旧优先", "信心 HIGH→LOW"]
+        sort_key = st.selectbox("🔀 排序", sort_opt, key="filter_sort")
 
-    # 3 个洞察卡片 + 月度趋势
-    col1, col2 = st.columns([1, 2])
+    # 筛选数据
+    df_show = df.copy()
+    if league != "全部":
+        df_show = df_show[df_show["league"] == league]
+    if conf != "全部":
+        df_show = df_show[df_show["confidence"] == conf]
+    if status == "命中 ✅":
+        df_show = df_show[df_show["result"] == "命中"]
+    elif status == "未中 ❌":
+        df_show = df_show[df_show["result"] == "未中"]
+    elif status == "走 🟰":
+        df_show = df_show[df_show["result"] == "走"]
 
-    with col1:
-        st.markdown("### 💡 关键洞察")
-        _render_insight_cards(df)
+    # 排序
+    if "最新" in sort_key:
+        df_show = df_show.sort_values("date", ascending=False)
+    elif "最旧" in sort_key:
+        df_show = df_show.sort_values("date", ascending=True)
+    elif "HIGH" in sort_key:
+        co = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
+        df_show = df_show.assign(_co=df_show["confidence"].map(co).fillna(3))
+        df_show = df_show.sort_values(["_co", "date"], ascending=[True, False])
 
-    with col2:
-        st.markdown("### 📈 月度趋势")
-        _render_monthly_trend(df)
+    st.markdown(f"### 🏟️ 共 {len(df_show)} 场比赛（点击卡片查看完整分析）")
+    if len(df_show) == 0:
+        render_empty_state("没有符合条件的比赛")
+        return
+
+    # 2 列卡片网格
+    cols = st.columns(2)
+    for idx, (_, row) in enumerate(df_show.iterrows()):
+        with cols[idx % 2]:
+            _render_match_card(row)
+
+
+def _render_match_card(row: pd.Series) -> None:
+    """单场比赛卡片（竞彩/捷报风格）."""
+    rec = parse_recommendation(str(row.get("recommendation", "")))
+    direction = rec.get("direction", "?")
+    confidence = str(row.get("confidence", "?"))
+    hcap = row.get("hcap", "?")
+    odds_h = row.get("odds_home", "?")
+    odds_d = row.get("odds_draw", "?")
+    odds_a = row.get("odds_away", "?")
+    score = row.get("score", "?")
+    result = str(row.get("result", "?"))
+
+    # 命中状态
+    badge_map = {
+        "命中": ("✅ 命中", DOUZHANG_PALETTE["success"]),
+        "未中": ("❌ 未中", DOUZHANG_PALETTE["danger"]),
+        "走": ("🟰 走盘", DOUZHANG_PALETTE["text_secondary"]),
+    }
+    badge_text, badge_color = badge_map.get(result, ("❓ 待定", DOUZHANG_PALETTE["text_secondary"]))
+
+    # 信心颜色
+    conf_color = {"HIGH": "#06D6A0", "MEDIUM": "#F4A261", "LOW": "#94A3B8"}.get(confidence, "#94A3B8")
+
+    # 关键洞察
+    insight = str(row.get("key_insight", "") or "")[:60]
+
+    # 匹配 ID（用于按钮 key 和详情页定位）
+    match_id = f"{row.get('date', '')}_{row.get('home_team', '')}_{row.get('away_team', '')}"
+
+    # 渲染卡片
+    card = f'''
+<div style="background:{DOUZHANG_PALETTE["bg_secondary"]};border-radius:12px;padding:14px;
+            margin:8px 0;border:1px solid {DOUZHANG_PALETTE["gray_light"]};">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+    <span style="background:{DOUZHANG_PALETTE["red"]};color:white;padding:2px 8px;
+                 border-radius:4px;font-size:0.78rem;">{row.get("league", "?")}</span>
+    <span style="color:{DOUZHANG_PALETTE["text_secondary"]};font-size:0.82rem;">
+        {row.get("date", "?")} · {str(row.get("kickoff", ""))[:5]}
+    </span>
+    <span style="background:{badge_color};color:white;padding:2px 8px;
+                 border-radius:4px;font-size:0.78rem;">{badge_text}</span>
+  </div>
+  <div style="margin:10px 0;">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0;">
+      <span style="font-size:1.05rem;font-weight:600;">🏠 {row.get("home_team", "?")}</span>
+      <span style="color:{DOUZHANG_PALETTE["text_secondary"]};font-size:0.82rem;">排名 {row.get("home_rank", "?")}</span>
+    </div>
+    <div style="text-align:center;color:{DOUZHANG_PALETTE["text_secondary"]};font-size:0.75rem;padding:2px;">VS</div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0;">
+      <span style="font-size:1.05rem;font-weight:600;">✈️ {row.get("away_team", "?")}</span>
+      <span style="color:{DOUZHANG_PALETTE["text_secondary"]};font-size:0.82rem;">排名 {row.get("away_rank", "?")}</span>
+    </div>
+  </div>
+  <div style="display:flex;gap:6px;margin:8px 0;">
+    <div style="flex:1;background:{DOUZHANG_PALETTE["bg_primary"]};padding:5px;border-radius:4px;text-align:center;">
+      <div style="color:{DOUZHANG_PALETTE["text_secondary"]};font-size:0.7rem;">亚盘</div>
+      <div style="font-size:0.9rem;font-weight:600;">{hcap}</div>
+    </div>
+    <div style="flex:2;background:{DOUZHANG_PALETTE["bg_primary"]};padding:5px;border-radius:4px;text-align:center;">
+      <div style="color:{DOUZHANG_PALETTE["text_secondary"]};font-size:0.7rem;">欧赔</div>
+      <div style="font-size:0.9rem;font-weight:600;">{odds_h} | {odds_d} | {odds_a}</div>
+    </div>
+  </div>
+  <div style="background:rgba(230,57,70,0.15);border:1px solid {DOUZHANG_PALETTE["red"]};
+              border-radius:8px;padding:8px;margin:6px 0;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <span style="color:{conf_color};font-weight:600;">{confidence}</span>
+      <span style="color:{DOUZHANG_PALETTE["text_secondary"]};font-size:0.85rem;">
+        推荐: <b style="color:{DOUZHANG_PALETTE["red"]};">{direction}</b>
+      </span>
+    </div>
+    <div style="color:{DOUZHANG_PALETTE["text_secondary"]};font-size:0.78rem;margin-top:3px;">
+      比分: {score}{'  · ' + insight if insight else ''}
+    </div>
+  </div>
+</div>
+'''
+    st.markdown(card, unsafe_allow_html=True)
+    if st.button("📊 查看完整分析", key=f"open_{match_id}", use_container_width=True):
+        st.session_state.selected_match_id = match_id
+        st.rerun()
 
 
 def _build_timeline(df: pd.DataFrame) -> go.Figure:
@@ -1911,7 +2037,7 @@ def main() -> None:
             unsafe_allow_html=True,
         )
 
-        tabs = ["🏠 Home", "📊 Analysis", "📋 Records", "🔍 Review", "📚 Methodology"]
+        tabs = ["🏟️ 比赛中心", "📈 历史数据", "🔍 复盘", "📚 方法论", "⚙️ 关于"]
         tab = st.radio(
             "导航",
             tabs,
@@ -1931,22 +2057,49 @@ def main() -> None:
         st.markdown("[dztoh.com](https://dztoh.com)")
         st.markdown("[GitHub Repo](#)")
 
-    # 顶部 KPI (跨 tab)
-    if tab in ["🏠 Home", "📊 Analysis", "📋 Records", "🔍 Review"]:
+    # 顶部 KPI (默认隐藏, 只在非比赛中心显示)
+    if tab != "🏟️ 比赛中心":
         render_top_header(df)
         st.markdown("---")
 
     # 路由
-    if tab == "🏠 Home":
+    if tab == "🏟️ 比赛中心":
         render_home(df)
-    elif tab == "📊 Analysis":
-        render_analysis(df)
-    elif tab == "📋 Records":
+    elif tab == "📈 历史数据":
         render_records(df)
-    elif tab == "🔍 Review":
+    elif tab == "🔍 复盘":
         render_review(df)
-    elif tab == "📚 Methodology":
+    elif tab == "📚 方法论":
         render_methodology(df)
+    elif tab == "⚙️ 关于":
+        st.markdown("# ⚙️ 关于 dztoh.com")
+        st.markdown("**斗庄投资决策中心** · 球探+斗庄双轨数据驱动 · 数据完整性铁律")
+        st.markdown("""
+## 🎯 使命
+- 用**斗庄方法论** (24 个核心方法) 量化亚盘投资决策
+- 透明展示**每场推荐是怎么来的** (基本面 → 实力宝 → 方法链 → 推理过程)
+- 用历史回测验证**方法有效性**
+
+## 📊 数据完整性铁律
+> **以后所有在斗庄范围内的比赛都需要有数据，用尽一切办法拿到基本盘数据。**
+> 这是死规定，**赛后再查一律作废**。
+
+## 🛠️ 技术栈
+- **数据源**: 500.com (澳彩赔率) + ESPN (基本面) + The Odds API (赛果)
+- **看板**: Streamlit + Plotly (Python 3.14)
+- **部署**: Hugging Face Space (ggmyfriend/dztoh-dashboard)
+- **域名**: dztoh.com (Cloudflare CDN + Worker 代理)
+
+## 📚 推荐阅读
+- 24 个斗庄核心方法 → 侧边栏「📚 方法论」
+- 历史复盘与错题本 → 侧边栏「🔍 复盘」
+- 所有比赛记录 → 侧边栏「📈 历史数据」
+
+## ⚠️ 免责声明
+本网站为**数据可视化与策略研究**用途，**不构成任何投资建议**。
+""")
+        st.markdown("---")
+        st.markdown("**部署**: 2026-06-12 · **版本**: v2.0 (比赛中心)")
 
 
 if __name__ == "__main__":
